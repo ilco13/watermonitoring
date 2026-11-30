@@ -1,0 +1,19 @@
+{
+ "name": "Suivi de l'eau — Pierrot et Colombine",
+ "short_name": "Eau",
+ "description": "Consommation d'eau du lotissement Pierrot et Colombine",
+ "start_url": "/",
+ "scope": "/",
+ "display": "standalone",
+ "background_color": "#1f4e79",
+ "theme_color": "#1f4e79",
+ "lang": "fr",
+ "icons": [
+  {
+   "src": "/apple-touch-icon.png?v=1",
+   "sizes": "180x180",
+   "type": "image/png",
+   "purpose": "any"
+  }
+ ]
+}

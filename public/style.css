@@ -360,3 +360,11 @@ details.adv > summary { cursor: pointer; font-weight: 600; color: var(--blue); m
 .colombine form { display: flex; gap: .5rem; align-items: flex-end; padding: .6rem; border-top: 1px solid var(--border); }
 .colombine textarea { flex: 1; font: inherit; resize: none; min-height: 2.6rem; padding: .4rem .55rem; border: 1px solid var(--field-border); border-radius: 7px; background: var(--surface-1); color: inherit; }
 @media print { .colombine-btn, .colombine { display: none; } }
+
+/* Application sur l'écran d'accueil (iPhone) : la barre du haut passe sous l'heure et l'encoche, les bords arrondis de l'écran sont respectés */
+.top { padding-top: calc(.35rem + env(safe-area-inset-top)); padding-left: calc(.9rem + env(safe-area-inset-left)); padding-right: calc(.9rem + env(safe-area-inset-right)); min-height: calc(5rem + env(safe-area-inset-top)); }
+main { padding-bottom: calc(4rem + env(safe-area-inset-bottom)); }
+.colombine-btn { bottom: calc(1rem + env(safe-area-inset-bottom)); right: calc(1rem + env(safe-area-inset-right)); }
+.colombine { bottom: calc(5.2rem + env(safe-area-inset-bottom)); }
+@media (max-width: 1239px) { .top { min-height: calc(4rem + env(safe-area-inset-top)); } }
+body { -webkit-tap-highlight-color: transparent; }
