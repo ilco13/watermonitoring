@@ -503,6 +503,149 @@
     $('#cal-chart').setAttribute('aria-label', `${$('#cal-hint').textContent}`);
   }
 
+  /* ---------- Analyses ---------- */
+
+  const anCharts = {};
+  function anChart(id, config) { if (anCharts[id]) anCharts[id].destroy(); anCharts[id] = new Chart($('#' + id), config); return anCharts[id]; }
+  function anBase(unit, extra = {}) {
+    const ink = cssVar('--text-secondary'), grid = cssVar('--grid'), surface = cssVar('--surface-1'), border = cssVar('--border'), primary = cssVar('--text-primary');
+    return { ink, grid, surface, border, primary, options: (tooltipCb = {}, scales = {}) => ({
+      responsive: true, maintainAspectRatio: false, animation: { duration: 250 }, interaction: { mode: 'index', intersect: false },
+      scales: { x: { grid: { display: false }, border: { color: grid }, ticks: { color: ink, maxRotation: 0, autoSkip: true, maxTicksLimit: 12 } }, y: { beginAtZero: true, border: { display: false }, grid: { color: grid }, ticks: { color: ink }, title: { display: true, text: unit, color: ink } }, ...scales },
+      plugins: { legend: { display: Object.keys(extra).length > 0 && extra.legend !== false, labels: { color: ink, boxWidth: 12 } }, tooltip: { backgroundColor: surface, titleColor: primary, bodyColor: ink, borderColor: border, borderWidth: 1, padding: 10, callbacks: tooltipCb } },
+    }) };
+  }
+  const MONTHS_S = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  const alphaOf = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
+  const fmtDay = (ms) => new Date(ms).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+  function renderAnalyses() {
+    const m = cfg.meters[state.heatMeter];
+    $('#an-seg').innerHTML = cfg.meters.map((x, i) => `<button type="button" data-heat="${i}" aria-pressed="${i === state.heatMeter}">${esc(x.name)}</button>`).join('');
+    const d = state.data[m.id];
+    if (!d || !d.readings.length) return;
+    const vol = (x) => WM.fmtVolume(x), color = cssVar(`--series-${m.slot}`), lastT = d.readings[d.readings.length - 1].t;
+    const off = WM.heatOffset(d.readings);
+    const hh = (min) => `${Math.floor(min / 60) % 24}h${min % 60 ? String(min % 60).padStart(2, '0') : ''}`;
+    const slotLbl = Array.from({ length: 12 }, (_, i) => hh(i * 120 + off));
+    const adaptive = m.adaptive ? WM.adaptiveAssess(m, cfg.site, d.readings, d.intervals, Date.now()) : null;
+
+    // 1. calendrier de l'année : une colonne par semaine, une ligne par jour de la semaine
+    {
+      const days = WM.dailyVolumes(d.readings, d.intervals), keep = days.filter((x) => x.a >= lastT - 371 * 864e5);
+      const vals = keep.filter((x) => x.ok).map((x) => x.v), p95 = Math.max(1, WM.percentile(vals, 0.95) || 1), mn = Math.min(...vals, p95);
+      const first = keep.length ? new Date(keep[0].a) : new Date(), lead = (first.getDay() + 6) % 7;
+      let html = '', cells = Array(lead).fill(null).concat(keep);
+      const weeks = Math.ceil(cells.length / 7);
+      let months = '<div></div>', lastMonth = -1;
+      for (let w = 0; w < weeks; w++) { const c = cells.slice(w * 7, w * 7 + 7).find(Boolean); const mo = c ? new Date(c.a).getMonth() : -1; months += `<div class="mlab">${mo !== lastMonth && mo >= 0 ? MONTHS_S[mo] : ''}</div>`; if (mo >= 0) lastMonth = mo; }
+      const dn = ['Lun', '', 'Mer', '', 'Ven', '', 'Dim'];
+      for (let r = 0; r < 7; r++) {
+        html += `<div class="d">${dn[r]}</div>`;
+        for (let w = 0; w < weeks; w++) {
+          const c = cells[w * 7 + r];
+          if (!c) { html += '<div class="c void"></div>'; continue; }
+          if (!c.ok) { html += `<div class="c empty" data-tip="${esc(fmtDay(c.a) + ' : non mesuré')}"></div>`; continue; }
+          const pct = 12 + 88 * Math.min(1, Math.max(0, (c.v - mn) / Math.max(1e-9, p95 - mn)));
+          html += `<div class="c" data-tip="${esc(fmtDay(c.a) + ' : ' + vol(c.v))}" style="background:color-mix(in srgb, ${color} ${pct.toFixed(0)}%, var(--surface-1))"></div>`;
+        }
+      }
+      $('#cy').style.gridTemplateColumns = `34px repeat(${weeks}, 1fr)`;
+      $('#cy').innerHTML = months + html;
+      $('#cy-scale').innerHTML = `${vol(mn)} <span class="bar" style="background:linear-gradient(90deg,color-mix(in srgb,${color} 12%,var(--surface-1)),${color})"></span> ${vol(p95)} par jour (le plus fort 5 % est saturé)`;
+    }
+
+    // 2. débit minimal par heure et jour de la semaine
+    {
+      const grid = WM.weeklyMinFlow(d.intervals, lastT, 4, off), flat = grid.flat().filter((x) => x != null);
+      const mx = Math.max(1, WM.percentile(flat, 0.98) || 1), days = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+      const night = grid.flatMap((row) => row.slice(0, 3)).filter((x) => x != null);
+      let html = '<div></div>' + slotLbl.map((l, i) => `<div class="h">${i % 2 === 0 ? l : ''}</div>`).join('');
+      grid.forEach((row, r) => { html += `<div class="d">${days[r]}</div>`; row.forEach((f, c) => {
+        if (f == null) { html += '<div class="c empty"></div>'; return; }
+        const pct = 8 + 92 * Math.min(1, f / mx);
+        html += `<div class="c" data-tip="${esc(`${days[r]} ${slotLbl[c]} : débit minimal ${f < 10 ? f.toFixed(1).replace('.', ',') : Math.round(f)} L/h`)}" style="background:color-mix(in srgb, var(--red) ${pct.toFixed(0)}%, var(--surface-1))"></div>`; }); });
+      $('#lk').innerHTML = html;
+      $('#lk-scale').innerHTML = `0 <span class="bar" style="background:linear-gradient(90deg,var(--surface-1),var(--red))"></span> ${Math.round(mx)} L/h`;
+      const nm = night.length ? Math.min(...night) : null;
+      $('#lk-hint').textContent = `Le plus petit débit mesuré dans chaque tranche de 2 h sur les 4 dernières semaines. Une bande colorée la nuit (colonnes ${slotLbl[0]} à ${slotLbl[3]}), quand plus personne ne consomme, signale une fuite.${nm != null ? ` Le débit le plus bas observé la nuit est de ${nm < 10 ? nm.toFixed(1).replace('.', ',') : Math.round(nm)} L/h.` : ''}`;
+    }
+
+    // 3. aujourd'hui contre une journée habituelle
+    {
+      const mat = WM.slotMatrix(d.readings, d.intervals, 29, off), today = mat[mat.length - 1], past = mat.slice(0, -1);
+      const sameDow = past.filter((x) => new Date(x.a).getDay() === new Date(today.a).getDay()), ref = sameDow.filter((x) => x.vals.filter((v) => v != null).length >= 10).length >= 3 ? sameDow : past;
+      const q = (k, p) => WM.percentile(ref.map((x) => x.vals[k]), p);
+      const b = anBase('L par tranche de 2 h', { legend: true });
+      const p10 = slotLbl.map((_, k) => q(k, 0.1)), p90 = slotLbl.map((_, k) => q(k, 0.9)), med = slotLbl.map((_, k) => q(k, 0.5));
+      anChart('dc-chart', { type: 'line', data: { labels: slotLbl, datasets: [
+        { label: 'Habituel : bas', data: p10, borderWidth: 0, pointRadius: 0, backgroundColor: alphaOf(color, 0.18), fill: false, order: 4 },
+        { label: 'Fourchette habituelle (80 % des jours)', data: p90, borderWidth: 0, pointRadius: 0, backgroundColor: alphaOf(color, 0.18), fill: '-1', order: 3 },
+        { label: 'Médiane', data: med, borderColor: alphaOf(color, 0.7), borderDash: [5, 4], borderWidth: 2, pointRadius: 0, tension: 0.25, order: 2 },
+        { label: `Aujourd'hui (${new Date(today.a).toLocaleDateString('fr-FR', { weekday: 'long' })})`, data: today.vals, borderColor: cssVar('--red'), backgroundColor: cssVar('--red'), borderWidth: 3, pointRadius: 3, tension: 0.25, spanGaps: false, order: 1 },
+      ] }, options: { ...b.options({ label: (c) => ` ${c.dataset.label} : ${c.parsed.y == null ? '—' : vol(c.parsed.y)}` }), plugins: { ...b.options().plugins, legend: { display: true, labels: { color: b.ink, boxWidth: 12, filter: (it) => it.text !== 'Habituel : bas' } } } } });
+      const over = slotLbl.map((l, k) => (today.vals[k] != null && p90[k] != null && today.vals[k] > p90[k] * 1.0 + 1 ? l : null)).filter(Boolean);
+      $('#dc-note').textContent = `Comparaison avec ${ref === sameDow ? 'les mêmes jours de la semaine' : 'les jours précédents'} des 4 dernières semaines.${over.length ? ` Au-dessus de la fourchette habituelle : ${over.join(', ')}.` : ' Aujourd\'hui reste dans la fourchette habituelle.'}`;
+    }
+
+    // 4. débit de fond de chaque nuit
+    {
+      const st = WM.dayStats(d.readings, d.intervals, 60), b = anBase('L/h');
+      const labels = st.map((x) => new Date(x.a).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }));
+      const ds = [{ label: 'Débit minimal du jour', data: st.map((x) => x.f), borderColor: color, backgroundColor: alphaOf(color, 0.2), borderWidth: 2, pointRadius: 2, tension: 0.2, fill: true }];
+      if (adaptive && adaptive.ready && Number.isFinite(adaptive.fMax)) {
+        ds.push({ label: 'Normal appris', data: st.map(() => adaptive.ref.f), borderColor: cssVar('--green'), borderDash: [6, 4], borderWidth: 2, pointRadius: 0 });
+        ds.push({ label: 'Seuil d\'alerte', data: st.map(() => adaptive.fMax), borderColor: cssVar('--red'), borderDash: [2, 3], borderWidth: 2, pointRadius: 0 });
+      }
+      anChart('fl-chart', { type: 'line', data: { labels, datasets: ds }, options: { ...b.options({ label: (c) => ` ${c.dataset.label} : ${c.parsed.y == null ? '—' : (c.parsed.y < 10 ? c.parsed.y.toFixed(1).replace('.', ',') : Math.round(c.parsed.y)) + ' L/h'}` }), plugins: { ...b.options().plugins, legend: { display: ds.length > 1, labels: { color: b.ink, boxWidth: 12 } } } } });
+      const lastF = st.length ? st[st.length - 1].f : null;
+      $('#fl-note').textContent = `Le plus petit débit de chaque jour, sur ${st.length} jours.${lastF != null ? ` Hier : ${lastF < 10 ? lastF.toFixed(1).replace('.', ',') : Math.round(lastF)} L/h.` : ''} Une marche d'escalier durable est le signe d'une fuite lente.`;
+    }
+
+    // 5. niveau normal dans le temps (par maison habitée pour un compteur adaptatif)
+    {
+      const per = !!(adaptive), st = WM.dayStats(d.readings, d.intervals, 200), b = anBase(per ? 'L par maison habitée et par jour' : 'L par jour');
+      const weeks = new Map();
+      for (const x of st) { const w = WM.startOfWeek(x.a), P = per ? WM.peopleAt(cfg.site, x.a) : 1, e = weeks.get(w) || { s: 0, n: 0 }; e.s += x.v / P; e.n++; weeks.set(w, e); }
+      const keys = [...weeks.keys()].sort((x, y) => x - y), labels = keys.map((k) => 'sem. du ' + new Date(k).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }));
+      const ds = [{ type: 'bar', label: 'Moyenne par jour de la semaine', data: keys.map((k) => weeks.get(k).s / weeks.get(k).n), backgroundColor: color, borderRadius: { topLeft: 4, topRight: 4 }, maxBarThickness: 26 }];
+      if (adaptive && adaptive.ready) {
+        const P = adaptive.people;
+        ds.push({ type: 'line', label: 'Niveau normal appris', data: keys.map(() => adaptive.ref.v / P), borderColor: cssVar('--green'), borderDash: [6, 4], borderWidth: 2, pointRadius: 0 });
+        if (Number.isFinite(adaptive.vMax)) ds.push({ type: 'line', label: 'Seuil d\'alerte', data: keys.map(() => adaptive.vMax / P), borderColor: cssVar('--red'), borderDash: [2, 3], borderWidth: 2, pointRadius: 0 });
+      }
+      anChart('lv-chart', { type: 'bar', data: { labels, datasets: ds }, options: { ...b.options({ label: (c) => ` ${c.dataset.label} : ${vol(c.parsed.y)}` }), plugins: { ...b.options().plugins, legend: { display: ds.length > 1, labels: { color: b.ink, boxWidth: 12 } } } } });
+      $('#lv-note').textContent = per
+        ? `Consommation moyenne d'une journée par maison habitée, semaine après semaine (les habitants annoncés dans les paramètres sont pris en compte). Une hausse durable au-dessus de la ligne verte signale de nouveaux besoins ; sous la ligne rouge, elle reste normale.`
+        : 'Consommation moyenne d\'une journée, semaine après semaine (ce compteur n\'a pas de seuils automatiques).';
+    }
+
+    // 6. eau potable et arrosage, mois par mois (les deux compteurs)
+    {
+      const series = cfg.meters.filter((x) => state.data[x.id] && state.data[x.id].readings.length).map((x) => ({ x, mt: WM.monthlyTotals(state.data[x.id].readings, state.data[x.id].intervals) }));
+      const keys = [...new Set(series.flatMap((s) => s.mt.map((t) => t.key)))].sort(), b = anBase('m³ par mois');
+      const lab = (k) => { const [y, mo] = k.split('-'); const part = series.some((s) => (s.mt.find((t) => t.key === k) || {}).partial); return `${MONTHS_S[Number(mo) - 1]} ${y}${part ? ' *' : ''}`; };
+      const ds = series.map((s) => ({ label: s.x.name, data: keys.map((k) => { const t = s.mt.find((q) => q.key === k); return t ? t.v / 1000 : null; }), backgroundColor: cssVar(`--series-${s.x.slot}`), borderRadius: { topLeft: 4, topRight: 4 }, maxBarThickness: 36 }));
+      anChart('sh-chart', { type: 'bar', data: { labels: keys.map(lab), datasets: ds }, options: { ...b.options({ label: (c) => ` ${c.dataset.label} : ${c.parsed.y == null ? '—' : c.parsed.y.toFixed(1).replace('.', ',') + ' m³'}`, footer: (items) => { const tot = items.reduce((a, c) => a + (c.parsed.y || 0), 0); const arr = items.find((c) => c.dataset.label === 'Arrosage'); return arr && tot > 0 ? `Arrosage : ${Math.round(arr.parsed.y / tot * 100)} % du total` : ''; } }), plugins: { ...b.options().plugins, legend: { display: true, labels: { color: b.ink, boxWidth: 12 } } } } });
+      const full = keys.filter((k) => !series.some((s) => (s.mt.find((t) => t.key === k) || {}).partial)), lastFull = full[full.length - 1];
+      const arro = series.find((s) => s.x.id === 'arrosage'), pot = series.find((s) => s.x.id === 'potable');
+      const share = lastFull && arro && pot ? (() => { const a = (arro.mt.find((t) => t.key === lastFull) || {}).v || 0, p = (pot.mt.find((t) => t.key === lastFull) || {}).v || 0; return a + p > 0 ? Math.round(a / (a + p) * 100) : null; })() : null;
+      $('#sh-note').textContent = `Total de chaque mois pour les deux compteurs ; * = mois commencé ou pas entièrement mesuré.${share != null ? ` L'arrosage représente ${share} % du total de ${lastFull ? MONTHS_S[Number(lastFull.split('-')[1]) - 1] : ''} (dernier mois complet).` : ''}`;
+    }
+
+    // 7. cumul de l'année contre l'année précédente
+    {
+      const year = new Date(lastT).getFullYear(), cur = WM.yearCumulative(d.readings, d.intervals, year), prev = WM.yearCumulative(d.readings, d.intervals, year - 1), b = anBase('m³ depuis le 1er janvier');
+      const n = cur.length, labels = Array.from({ length: n }, (_, i) => { const dt = new Date(year, 0, 1 + i); return dt.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }); });
+      const havePrev = prev.some((x) => x != null);
+      const ds = [{ label: String(year), data: cur.map((x) => (x == null ? null : x / 1000)), borderColor: color, backgroundColor: alphaOf(color, 0.15), borderWidth: 3, pointRadius: 0, fill: true, tension: 0.1 }];
+      if (havePrev) ds.push({ label: String(year - 1), data: prev.slice(0, n).map((x) => (x == null ? null : x / 1000)), borderColor: cssVar('--text-muted'), borderDash: [6, 4], borderWidth: 2, pointRadius: 0, tension: 0.1 });
+      anChart('yt-chart', { type: 'line', data: { labels, datasets: ds }, options: { ...b.options({ label: (c) => ` ${c.dataset.label} : ${c.parsed.y == null ? '—' : c.parsed.y.toFixed(1).replace('.', ',') + ' m³'}` }), plugins: { ...b.options().plugins, legend: { display: havePrev, labels: { color: b.ink, boxWidth: 12 } } } } });
+      const firstMs = d.readings[0].t;
+      $('#yt-note').textContent = havePrev ? `Consommation cumulée depuis le 1er janvier : ${year} contre ${year - 1}.` : `Les mesures commencent le ${new Date(firstMs).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })} : la comparaison avec l'année précédente apparaîtra dès qu'une année complète sera mesurée. En attendant, voici le cumul de ${year}.`;
+    }
+  }
+
   /* ---------- Aide ---------- */
 
   function openHelp() {
@@ -513,6 +656,7 @@
       <ul>
         <li><strong>Synthèse</strong> : les alertes en cours, puis pour chaque compteur la consommation d'aujourd'hui, d'hier, de la semaine, du mois et de l'année. « Calendaire » compte depuis le début du jour, de la semaine (lundi), du mois, de l'année ; « Glissant » compte les dernières 24 h, 7 jours, 30 jours, 12 mois.</li>
         <li><strong>Graphiques</strong> : la consommation par heure, jour, semaine, mois ou année, et l'index du compteur. Le signe « ≈ » ou une teinte plus claire signale une période seulement estimée, faute de relevés assez rapprochés.</li>
+        <li><strong>Analyses</strong> : sept graphiques (calendrier de l'année, débit minimal par heure et jour, aujourd'hui contre une journée habituelle, débit de fond de chaque nuit, niveau normal dans le temps, eau potable et arrosage par mois, cumul contre l'année précédente).</li>
         <li><strong>Profils</strong> (profil horaire, puis « Quel jour de quel mois ? » : grille mois × jour de la semaine, puis en dessous « Quand consomme-t-on le plus ? » : moyenne par jour de la semaine, par jour du mois et par mois de l'année) : la consommation moyenne de chaque tranche de 2 h, par jour de semaine (4 dernières semaines). La case entourée est celle de la <strong>dernière mesure</strong> ; son texte passe du vert (consommation plus faible que d'habitude, ▼) au blanc (pareil, =) puis au rouge cramoisi (plus forte, ▲, saturé à +200 %). Selon le compteur : pour l'eau potable une fuite se voit en cases colorées la nuit ; pour l'arrosage (qui ne coule que la nuit) c'est une case colorée en journée qui est suspecte.</li>
       </ul>
       <h3>D'où viennent les chiffres</h3>
@@ -1071,7 +1215,7 @@
 
   /* ---------- Vues : synthèse, graphiques, profil horaire (adresse #synthese, #graphiques, #profil) ---------- */
 
-  const VIEWS = ['synthese', 'graphiques', 'profil'];
+  const VIEWS = ['synthese', 'graphiques', 'profil', 'analyses'];
   function showView() {
     const h = (location.hash || '').slice(1);
     state.view = VIEWS.includes(h) ? h : 'synthese';
@@ -1084,7 +1228,7 @@
     if (state.loadedAt) renderView();
   }
   // seule la vue affichée est dessinée : un graphique dans une zone masquée n'aurait pas de taille
-  function renderView() { if (state.view === 'graphiques') renderChart(); else if (state.view === 'profil') { renderHeat(); renderMw(); renderCal(); } }
+  function renderView() { if (state.view === 'graphiques') renderChart(); else if (state.view === 'profil') { renderHeat(); renderMw(); renderCal(); } else if (state.view === 'analyses') renderAnalyses(); }
 
   function renderAll() {
     renderBanner(); renderStatus(); renderAlerts(); renderCards(); renderView();
@@ -1128,7 +1272,7 @@
       else if (t.dataset.synth) { state.synthMode = t.dataset.synth; renderCards(); }
       else if (t.dataset.meter) { state.hidden.has(t.dataset.meter) ? state.hidden.delete(t.dataset.meter) : state.hidden.add(t.dataset.meter); renderChart(); }
       else if (t.dataset.stack != null) { state.stacked = t.dataset.stack === '1'; renderChart(); }
-      else if (t.dataset.heat != null) { state.heatMeter = Number(t.dataset.heat); renderHeat(); renderMw(); }
+      else if (t.dataset.heat != null) { state.heatMeter = Number(t.dataset.heat); if (state.view === 'analyses') renderAnalyses(); else { renderHeat(); renderMw(); } }
     });
     $('#as-table').onchange = (e) => { state.asTable = e.target.checked; renderChart(); };
     setupTip();

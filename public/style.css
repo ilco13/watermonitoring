@@ -379,3 +379,14 @@ body { -webkit-tap-highlight-color: transparent; }
 .mwgrid .c:hover { outline: 2px solid var(--text-primary); outline-offset: 1px; }
 .mwv { font-weight: 600; font-size: .72rem; white-space: nowrap; }
 @media (max-width: 700px) { .mwgrid { grid-template-columns: 34px repeat(7, 1fr); font-size: .65rem; } .mwv { font-size: .6rem; } .mwgrid .c { height: 26px; } }
+
+/* Analyses */
+.cygrid { display: grid; gap: 2px; margin-top: .5rem; font-size: .7rem; overflow-x: auto; }
+.cygrid .mlab { color: var(--text-muted); white-space: nowrap; overflow: visible; font-size: .68rem; }
+.cygrid .d { color: var(--text-secondary); align-self: center; font-size: .68rem; }
+.cygrid .c { height: 14px; min-width: 9px; border-radius: 2px; }
+.cygrid .c.void { background: none; }
+.cygrid .c.empty { background: color-mix(in srgb, var(--text-muted) 10%, var(--surface-1)); }
+.cygrid .c:not(.void):hover { outline: 2px solid var(--text-primary); outline-offset: 1px; }
+#lk .c.empty { background: color-mix(in srgb, var(--text-muted) 8%, var(--surface-1)); }
+[data-view="analyses"] .panel { margin-bottom: 1rem; }

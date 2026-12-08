@@ -492,3 +492,17 @@ test('grille mois × jour de la semaine : moyenne d\'une journée, jours complet
   assert.ok(grid[7][0].n >= 1 && grid[7][0].n <= 2, 'août entamé : jours déjà mesurés');
   assert.ok(grid[0].every((c) => c.n === 0), 'janvier : aucune mesure');
 });
+
+test('analyses : volumes par jour, débit minimal par tranche, journée type, totaux mensuels, cumul annuel', () => {
+  const start = at(2026, 6, 1), r = []; let v = 0;
+  for (let t = start - 2 * H; t <= start + 70 * DAYMS; t += 2 * H) { const d = new Date(t - H); v += (d.getHours() === 3 ? 1 : 20) + (d.getDay() === 6 ? 20 : 0); r.push({ t, v }); }
+  const iv = WM.toIntervals(r), last = r[r.length - 1].t;
+  const dv = WM.dailyVolumes(r, iv); assert.ok(dv.filter((d) => d.ok).length >= 68);
+  const st = WM.dayStats(r, iv, 30); assert.ok(st.length >= 25 && st.every((d) => d.f < 11), 'débit minimal ≈ 0,5 L/h (10 le samedi)');
+  const mf = WM.weeklyMinFlow(iv, last, 4, 0); assert.ok(mf[0][1] < 1 && mf[0][5] > 5, 'tranche 2 h-4 h calme, journée ≥ 10 L/h');
+  const sm = WM.slotMatrix(r, iv, 10, 0); assert.equal(sm.length, 11); assert.ok(sm[5].vals.every((x) => x != null));
+  assert.equal(WM.percentile([1, 2, 3, 4], 0.5), 2.5); assert.equal(WM.percentile([], 0.5), null);
+  const mt = WM.monthlyTotals(r, iv), juin = mt.find((m) => m.key === '2026-06'); assert.ok(mt[0].partial && juin && !juin.partial && juin.v > 7000 && mt[mt.length - 1].partial);
+  const yc = WM.yearCumulative(r, iv, 2026); assert.equal(yc.length, 365); assert.ok(yc[0] === null && yc[160] > yc[150] && yc[300] === null);
+  assert.ok(WM.yearCumulative(r, iv, 2025).every((x) => x === null));
+});

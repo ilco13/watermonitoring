@@ -29,6 +29,7 @@
     <a data-view-link="synthese" href="#synthese">Synthèse</a>
     <a data-view-link="graphiques" href="#graphiques">Graphiques</a>
     <a data-view-link="profil" href="#profil">Profils</a>
+    <a data-view-link="analyses" href="#analyses">Analyses</a>
   </nav>
   <div class="top-actions">
     <div class="top-tools">
@@ -156,6 +157,56 @@
     </div>
     <p id="cal-note" class="small cal-note" aria-live="polite"></p>
     <div class="chartwrap"><canvas id="cal-chart" role="img" aria-label="Consommation moyenne selon le jour de la semaine"></canvas></div>
+  </section>
+  </div>
+
+  <div data-view="analyses" hidden>
+  <section class="panel" aria-labelledby="h-an">
+    <div class="panel-head"><div><h2 id="h-an">Analyses</h2><div class="small muted">Sept graphiques pour repérer une fuite, un jour inhabituel ou une hausse durable des besoins.</div></div><div class="seg" id="an-seg" aria-label="Compteur"></div></div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-cy">
+    <h2 id="h-cy">Calendrier de l'année</h2>
+    <div class="small muted">Une case par jour, plus foncée quand on consomme davantage. Passez la souris (ou touchez) pour voir le volume du jour. Gris : journée non mesurée.</div>
+    <div id="cy" class="cygrid" role="img" aria-label="Consommation de chaque jour de l'année"></div>
+    <div class="scale" id="cy-scale"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-lk">
+    <h2 id="h-lk">Débit minimal par heure et par jour de la semaine (fuites)</h2>
+    <div class="small muted" id="lk-hint">Le plus petit débit mesuré dans chaque tranche de 2 h sur les 4 dernières semaines. Une bande colorée la nuit, quand plus personne ne consomme, signale une fuite.</div>
+    <div id="lk" class="heat" role="img" aria-label="Débit minimal par jour de la semaine et tranche de 2 h"></div>
+    <div class="scale" id="lk-scale"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-dc">
+    <h2 id="h-dc">Aujourd'hui comparé à une journée habituelle</h2>
+    <div class="small muted" id="dc-note"></div>
+    <div class="chartwrap"><canvas id="dc-chart" role="img" aria-label="Consommation d'aujourd'hui par tranche de 2 h et fourchette habituelle"></canvas></div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-fl">
+    <h2 id="h-fl">Débit de fond de chaque nuit</h2>
+    <div class="small muted" id="fl-note">Le plus petit débit de chaque jour, sur 60 jours. Une marche d'escalier durable est le signe d'une fuite lente.</div>
+    <div class="chartwrap"><canvas id="fl-chart" role="img" aria-label="Débit de fond jour par jour"></canvas></div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-lv">
+    <h2 id="h-lv">Niveau normal dans le temps</h2>
+    <div class="small muted" id="lv-note"></div>
+    <div class="chartwrap"><canvas id="lv-chart" role="img" aria-label="Consommation moyenne par jour, semaine après semaine"></canvas></div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-sh">
+    <h2 id="h-sh">Eau potable et arrosage, mois par mois</h2>
+    <div class="small muted" id="sh-note"></div>
+    <div class="chartwrap"><canvas id="sh-chart" role="img" aria-label="Consommation mensuelle des deux compteurs"></canvas></div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-yt">
+    <h2 id="h-yt">Cumul de l'année contre l'année précédente</h2>
+    <div class="small muted" id="yt-note"></div>
+    <div class="chartwrap"><canvas id="yt-chart" role="img" aria-label="Consommation cumulée depuis le 1er janvier, cette année et l'année précédente"></canvas></div>
   </section>
   </div>
 

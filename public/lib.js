@@ -631,6 +631,82 @@
     return { grid, days };
   }
 
+  /* ---------- Analyses (calendrier, débit de fond, journée type, cumuls) ---------- */
+
+  /** Volume de chaque jour (le plus ancien d'abord) depuis le premier relevé : { a, v, ok } ; ok = jour complet et mesuré (pas estimé à partir de relevés manuels espacés). */
+  function dailyVolumes(readings, intervals) {
+    if (readings.length < 2) return [];
+    const first = readings[0].t, last = readings[readings.length - 1].t, edges = [];
+    for (let e = startOfDay(first); e <= last + DAY; e = addDays(e, 1)) edges.push(e);
+    const vols = bucketize(intervals, edges), bad = new Array(vols.length).fill(false);
+    for (const iv of intervals) { if (iv.t1 - iv.t0 <= 6 * H && !iv.reset) continue; for (let i = 0; i < edges.length - 1; i++) if (edges[i + 1] > iv.t0 && edges[i] < iv.t1) bad[i] = true; }
+    return vols.map((v, i) => ({ a: edges[i], v, ok: !bad[i] && edges[i] >= first - 3 * H && edges[i + 1] <= last + 3 * H }));
+  }
+
+  /** Jours complets (le plus ancien d'abord) avec volume `v` et débit minimal `f` (L/h), sur les `n` jours précédant le dernier relevé. */
+  function dayStats(readings, intervals, n) {
+    if (readings.length < 2) return [];
+    return dailySeries(readings, intervals, readings[readings.length - 1].t, n).filter((d) => d.valid).map((d) => ({ a: d.a, key: d.key, v: d.v, f: d.f }));
+  }
+
+  /** Plus petit débit (L/h) observé dans chaque tranche de 2 h (colonne) de chaque jour de la semaine (ligne, lundi = 0) sur les `weeks` dernières semaines ; null = aucune mesure. */
+  function weeklyMinFlow(intervals, ref, weeks, offsetMin) {
+    const off = (offsetMin || 0) * 60e3, from = ref - weeks * 7 * DAY;
+    const res = Array.from({ length: 7 }, () => new Array(12).fill(null));
+    for (const iv of intervals) {
+      const span = iv.t1 - iv.t0;
+      if (iv.reset || iv.t1 <= from || iv.t1 > ref || span < MIN_FLOW_SPAN || span > 3 * H) continue;
+      const mid = new Date((iv.t0 + iv.t1) / 2 - off), row = (mid.getDay() + 6) % 7, col = Math.floor(mid.getHours() / 2), f = iv.d / (span / H);
+      if (res[row][col] === null || f < res[row][col]) res[row][col] = f;
+    }
+    return res;
+  }
+
+  /** Volumes des tranches de 2 h des `days` derniers jours (le plus ancien d'abord) : { a, vals[12], ok } ; vals[k] = null si la tranche n'est pas terminée ou pas mesurée. */
+  function slotMatrix(readings, intervals, days, offsetMin) {
+    if (readings.length < 2) return [];
+    const last = readings[readings.length - 1].t, off = offsetMin || 0, edges = [], dayStarts = [];
+    for (let i = days; i >= 0; i--) { const d0 = addDays(startOfDay(last), -i); dayStarts.push(d0); for (let k = 0; k < 12; k++) edges.push(d0 + (off + 120 * k) * 60e3); }
+    edges.push(edges[edges.length - 1] + 2 * H);
+    const vols = bucketize(intervals, edges), big = intervals.filter((iv) => iv.reset || iv.t1 - iv.t0 > 6 * H), first = readings[0].t;
+    return dayStarts.map((a, d) => ({
+      a, vals: Array.from({ length: 12 }, (_, k) => { const i = d * 12 + k; return edges[i] < first - 3 * H || edges[i + 1] > last + 1 || big.some((iv) => iv.t1 > edges[i] && iv.t0 < edges[i + 1]) ? null : vols[i]; }),
+    }));
+  }
+
+  /** Percentile (0..1) d'une liste de nombres (interpolation linéaire) ; null si vide. */
+  function percentile(list, q) {
+    const a = list.filter((x) => x != null && isFinite(x)).sort((x, y) => x - y);
+    if (!a.length) return null;
+    const pos = (a.length - 1) * q, lo = Math.floor(pos), hi = Math.ceil(pos);
+    return a[lo] + (a[hi] - a[lo]) * (pos - lo);
+  }
+
+  /** Total de chaque mois depuis le premier relevé : { a, key, v, partial } (partial = mois pas entièrement mesuré). */
+  function monthlyTotals(readings, intervals) {
+    if (readings.length < 2) return [];
+    const first = readings[0].t, last = readings[readings.length - 1].t, out = [];
+    for (let m0 = startOfMonth(first); m0 <= last; m0 = addMonths(m0, 1)) {
+      const m1 = addMonths(m0, 1);
+      out.push({ a: m0, key: `${new Date(m0).getFullYear()}-${pad2(new Date(m0).getMonth() + 1)}`, v: total(intervals, Math.max(m0, first), Math.min(m1, last)), partial: m0 < first - 3 * H || m1 > last + 3 * H });
+    }
+    return out;
+  }
+
+  /** Cumul de consommation depuis le 1er janvier de `year`, jour par jour (index 0 = 1er janvier) ; null avant le premier relevé et après le dernier. */
+  function yearCumulative(readings, intervals, year) {
+    const first = readings.length ? readings[0].t : 0, last = readings.length ? readings[readings.length - 1].t : 0, out = [];
+    let cum = 0;
+    for (let d = 0; d < 366; d++) {
+      const a = new Date(year, 0, 1 + d);
+      if (a.getFullYear() !== year) break;
+      const a0 = a.getTime(), a1 = addDays(a0, 1);
+      if (a1 <= first || a0 >= last) { out.push(null); continue; }
+      cum += total(intervals, Math.max(a0, first), Math.min(a1, last)); out.push(cum);
+    }
+    return out;
+  }
+
   /* ---------- Formats (fr-FR) ---------- */
 
   const nf = (digits) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: 0 });
@@ -687,7 +763,7 @@
     DEFAULT_CFG, mergeCfg, evaluateMeter, adaptiveAssess, peopleAt, dayKey,
     H, DAY, toReadings, toIntervals, bucketize, estimatedShare, total,
     startOfDay, addDays, startOfMonth, addMonths, startOfYear, addYears, startOfWeek,
-    edgesBack, edgesHours, edgesCalendar, edgesRolling, nextExpected, trendVsUsual, summarize, evaluateAlerts, weeklyProfile, heatOffset, calendarProfiles, groupedProfile, monthWeekdayGrid, median,
+    edgesBack, edgesHours, edgesCalendar, edgesRolling, nextExpected, trendVsUsual, summarize, evaluateAlerts, weeklyProfile, heatOffset, calendarProfiles, groupedProfile, monthWeekdayGrid, dailyVolumes, dayStats, weeklyMinFlow, slotMatrix, percentile, monthlyTotals, yearCumulative, median,
     fmtVolume, fmtDuration, fmtTime, pct,
   };
 });
