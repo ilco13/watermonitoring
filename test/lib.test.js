@@ -506,3 +506,12 @@ test('analyses : volumes par jour, débit minimal par tranche, journée type, to
   const yc = WM.yearCumulative(r, iv, 2026); assert.equal(yc.length, 365); assert.ok(yc[0] === null && yc[160] > yc[150] && yc[300] === null);
   assert.ok(WM.yearCumulative(r, iv, 2025).every((x) => x === null));
 });
+
+test('aujourd\'hui contre les mêmes jours de la semaine, jusqu\'à la même heure', () => {
+  const start = at(2026, 6, 1), r = []; let v = 0;
+  const end = start + 49 * DAYMS + 10 * H;                                       // lundi 20 juillet, 10 h
+  for (let t = start - 2 * H; t <= end; t += 2 * H) { const day = Math.floor((t - start) / DAYMS); v += day === 49 ? 40 : 20; r.push({ t, v }); }   // aujourd'hui : double
+  const iv = WM.toIntervals(r), tv = WM.todayVsUsual(r, iv, 6);
+  assert.equal(tv.level, 'up'); assert.ok(tv.pct > 80 && tv.pct < 120, 'environ +100 % : ' + tv.pct); assert.ok(tv.n >= 5);
+  assert.equal(WM.todayVsUsual(r.slice(0, 2), WM.toIntervals(r.slice(0, 2))), null);
+});

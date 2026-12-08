@@ -707,6 +707,24 @@
     return out;
   }
 
+  /**
+   * Aujourd'hui (depuis minuit jusqu'au dernier relevé) comparé aux mêmes jours de la semaine jusqu'à la même heure, sur les `weeks` dernières semaines.
+   * Retourne { value, usual, pct, n, level } (level : 'up' | 'down' | 'same' | 'unknown') ; null s'il n'y a pas assez de relevés.
+   */
+  function todayVsUsual(readings, intervals, weeks) {
+    if (readings.length < 3) return null;
+    const last = readings[readings.length - 1].t, first = readings[0].t, a = startOfDay(last), value = total(intervals, a, last), vals = [];
+    for (let k = 1; k <= (weeks || 6); k++) {
+      const s0 = addDays(a, -7 * k), e0 = addDays(last, -7 * k);
+      if (s0 < first - 2 * H) continue;
+      if (intervals.some((iv) => iv.t1 > s0 && iv.t0 < e0 && (iv.reset || iv.t1 - iv.t0 > 6 * H))) continue;
+      vals.push(total(intervals, s0, e0));
+    }
+    if (vals.length < 2) return { value, usual: null, pct: null, n: vals.length, level: 'unknown' };
+    const usual = vals.reduce((x, y) => x + y, 0) / vals.length, p = usual >= 5 ? (value - usual) / usual * 100 : null;
+    return { value, usual, pct: p, n: vals.length, level: p == null ? (value - usual > 10 ? 'up' : 'same') : p > 15 ? 'up' : p < -15 ? 'down' : 'same' };
+  }
+
   /* ---------- Formats (fr-FR) ---------- */
 
   const nf = (digits) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: 0 });
@@ -763,7 +781,7 @@
     DEFAULT_CFG, mergeCfg, evaluateMeter, adaptiveAssess, peopleAt, dayKey,
     H, DAY, toReadings, toIntervals, bucketize, estimatedShare, total,
     startOfDay, addDays, startOfMonth, addMonths, startOfYear, addYears, startOfWeek,
-    edgesBack, edgesHours, edgesCalendar, edgesRolling, nextExpected, trendVsUsual, summarize, evaluateAlerts, weeklyProfile, heatOffset, calendarProfiles, groupedProfile, monthWeekdayGrid, dailyVolumes, dayStats, weeklyMinFlow, slotMatrix, percentile, monthlyTotals, yearCumulative, median,
+    edgesBack, edgesHours, edgesCalendar, edgesRolling, nextExpected, trendVsUsual, summarize, evaluateAlerts, weeklyProfile, heatOffset, calendarProfiles, groupedProfile, monthWeekdayGrid, dailyVolumes, dayStats, weeklyMinFlow, slotMatrix, percentile, monthlyTotals, yearCumulative, todayVsUsual, median,
     fmtVolume, fmtDuration, fmtTime, pct,
   };
 });

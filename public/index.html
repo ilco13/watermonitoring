@@ -168,6 +168,7 @@
   <section class="panel" aria-labelledby="h-cy">
     <h2 id="h-cy">Calendrier de l'année</h2>
     <div class="small muted">Une case par jour, plus foncée quand on consomme davantage. Passez la souris (ou touchez) pour voir le volume du jour. Gris : journée non mesurée.</div>
+    <div id="cy-note" class="heat-trend" aria-live="polite"></div>
     <div id="cy" class="cygrid" role="img" aria-label="Consommation de chaque jour de l'année"></div>
     <div class="scale" id="cy-scale"></div>
   </section>
@@ -175,6 +176,7 @@
   <section class="panel" aria-labelledby="h-lk">
     <h2 id="h-lk">Débit minimal par heure et par jour de la semaine (fuites)</h2>
     <div class="small muted" id="lk-hint">Le plus petit débit mesuré dans chaque tranche de 2 h sur les 4 dernières semaines. Une bande colorée la nuit, quand plus personne ne consomme, signale une fuite.</div>
+    <div id="lk-here" class="heat-trend" aria-live="polite"></div>
     <div id="lk" class="heat" role="img" aria-label="Débit minimal par jour de la semaine et tranche de 2 h"></div>
     <div class="scale" id="lk-scale"></div>
   </section>

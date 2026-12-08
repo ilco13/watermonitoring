@@ -390,3 +390,9 @@ body { -webkit-tap-highlight-color: transparent; }
 .cygrid .c:not(.void):hover { outline: 2px solid var(--text-primary); outline-offset: 1px; }
 #lk .c.empty { background: color-mix(in srgb, var(--text-muted) 8%, var(--surface-1)); }
 [data-view="analyses"] .panel { margin-bottom: 1rem; }
+
+/* Repère « vous êtes ici » dans les grilles : contour pointillé et pastille sombre avec l'écart */
+.mwgrid .c.here, .cygrid .c.here, #lk .c.here { outline: 3px dashed var(--text-primary); outline-offset: 1px; z-index: 1; position: relative; }
+.cygrid .c.here { overflow: visible; min-width: 14px; }
+.mwgrid .c.here .nt { position: absolute; top: -9px; left: 50%; transform: translateX(-50%); font-size: .62rem; padding: 0 .25rem; }
+.cygrid .c.here .nt, #lk .c.here .nt { font-size: .6rem; padding: 0 .15rem; line-height: 1.2; }

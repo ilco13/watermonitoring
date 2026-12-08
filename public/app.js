@@ -363,6 +363,21 @@
     $('#chart').setAttribute('aria-label', `Histogramme de consommation (${unit}), ${spec.labels.length} périodes`);
   }
 
+  /** Couleur du texte du repère « vous êtes ici » : vert (−100 %) → blanc (comme d'habitude) → rouge cramoisi (+200 % et au-delà). */
+  function trendColor(tr) {
+    const mix = (c1, c2, k) => '#' + c1.map((v, i) => Math.round(v + (c2[i] - v) * k).toString(16).padStart(2, '0')).join('');
+    const GREEN = [34, 197, 94], WHITE = [255, 255, 255], CRIMSON = [220, 20, 60];
+    if (!tr || tr.level === 'unknown') return '#ffffff';
+    if (tr.pct == null) return tr.level === 'up' ? '#dc143c' : '#ffffff';
+    return tr.pct < 0 ? mix(GREEN, WHITE, 1 - Math.min(1, -tr.pct / 100)) : mix(WHITE, CRIMSON, Math.min(1, tr.pct / 200));
+  }
+  /** Pastille du repère : flèche et écart (▲ +12 %, ▼ −8 %, = habituel), texte coloré par trendColor. */
+  function trendTag(tr, compact) {
+    const [sym, txt] = !tr || tr.level === 'unknown' ? ['●', 'ici'] : tr.level === 'up' ? ['▲', tr.pct == null ? 'plus' : `+${Math.round(tr.pct)} %`] : tr.level === 'down' ? ['▼', `−${Math.abs(Math.round(tr.pct))} %`] : ['=', 'habituel'];
+    return `<span class="nt" style="color:${trendColor(tr)}"><b>${sym}</b>${compact ? '' : `<span class="t"> ${esc(txt)}</span>`}</span>`;
+  }
+  const trendSentence = (tr, vol) => (!tr || tr.level === 'unknown' ? 'pas assez de semaines comparables pour dire si c\'est habituel' : (() => { const diff = tr.value - tr.usual; return Math.abs(diff) < 0.5 || tr.level === 'same' ? `comme d'habitude (${vol(tr.usual)})` : `${vol(Math.abs(diff))} de ${diff > 0 ? 'plus' : 'moins'}${tr.pct == null ? '' : ` (${fmtDelta(tr.pct)})`} que d'habitude (${vol(tr.usual)})`; })());
+
   /* ---------- Profil horaire ---------- */
 
   function renderHeat() {
@@ -441,22 +456,25 @@
     const monthShort = ['Janv', 'Févr', 'Mars', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sept', 'Oct', 'Nov', 'Déc'], monthLong = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
     const vals = grid.flat().filter((c) => c.n).map((c) => c.avg), max = Math.max(1, ...vals), min = Math.min(...vals);
     let best = null; grid.forEach((r, i) => r.forEach((c, j) => { if (c.n && (!best || c.avg > best.c.avg)) best = { i, j, c }; }));
+    const lastT = d.readings[d.readings.length - 1].t, hereM = new Date(lastT).getMonth(), hereD = (new Date(lastT).getDay() + 6) % 7, tv = WM.todayVsUsual(d.readings, d.intervals, 6);
     let html = '<div></div>' + dayShort.map((x) => `<div class="h">${x}</div>`).join('');
     grid.forEach((row, i) => {
       if (!row.some((c) => c.n)) return;                                   // mois sans aucune journée mesurée : on ne l'affiche pas
       html += `<div class="d">${monthShort[i]}</div>`;
       row.forEach((c, j) => {
         const isMax = best && best.i === i && best.j === j;
-        if (!c.n) { html += '<div class="c empty" role="presentation"></div>'; return; }
+        const here = i === hereM && j === hereD;
+        if (!c.n) { html += `<div class="c empty${here ? ' here' : ''}" role="presentation">${here ? trendTag(tv, true) : ''}</div>`; return; }
         const pct = 10 + 90 * ((c.avg - min) / Math.max(1e-9, max - min || 1));
         const bg = `color-mix(in srgb, ${colorVar(m)} ${pct.toFixed(0)}%, var(--surface-1))`;
         const lbl = `${dayLong[j]} de ${monthLong[i]} : ${WM.fmtVolume(c.avg)} en moyenne (${c.n} jour${c.n > 1 ? 's' : ''} mesuré${c.n > 1 ? 's' : ''})`;
-        html += `<div class="c${isMax ? ' now' : ''}" data-tip="${esc(lbl)}" style="background:${bg}" role="presentation"><span class="mwv" style="color:${pct > 62 ? '#fff' : 'var(--text-primary)'}">${esc(WM.fmtVolume(c.avg))}</span></div>`;
+        html += `<div class="c${isMax ? ' now' : ''}${here ? ' here' : ''}" data-tip="${esc(lbl + (here ? ' — vous êtes ici' : ''))}" style="background:${bg}" role="presentation">${here ? trendTag(tv, true) : ''}<span class="mwv" style="color:${pct > 62 ? '#fff' : 'var(--text-primary)'}">${esc(WM.fmtVolume(c.avg))}</span></div>`;
       });
     });
     el.innerHTML = html;
     $('#mw-scale').innerHTML = `${esc(WM.fmtVolume(min))} <span class="bar" style="background:linear-gradient(90deg,color-mix(in srgb,${colorVar(m)} 10%,var(--surface-1)),${colorVar(m)})"></span> ${esc(WM.fmtVolume(max))} par jour`;
     $('#mw-note').innerHTML = best ? `Sur ${days} jours mesurés : on consomme le plus le <strong>${dayLong[best.j]}</strong> du mois de <strong>${monthLong[best.i]}</strong> (${WM.fmtVolume(best.c.avg)} par jour en moyenne, sur ${best.c.n} jour${best.c.n > 1 ? 's' : ''}). Case entourée = le plus fort.` : 'Pas encore de journée complète mesurée.';
+    if (tv) $('#mw-note').innerHTML += `<br><strong>Aujourd'hui</strong> (${dayLong[hereD]}, ${monthLong[hereM]}, case marquée d'un repère pointillé) : ${WM.fmtVolume(tv.value)} jusqu'à ${fmtHm(lastT)}, ${trendSentence(tv, (x) => WM.fmtVolume(x))} à la même heure ces ${dayLong[hereD]}s.`;
   }
 
   /* ---------- Profils sur la semaine, le mois, l'année ---------- */
@@ -532,7 +550,7 @@
 
     // 1. calendrier de l'année : une colonne par semaine, une ligne par jour de la semaine
     {
-      const days = WM.dailyVolumes(d.readings, d.intervals), keep = days.filter((x) => x.a >= lastT - 371 * 864e5);
+      const days = WM.dailyVolumes(d.readings, d.intervals), keep = days.filter((x) => x.a >= lastT - 371 * 864e5), todayA = WM.startOfDay(lastT), tvc = WM.todayVsUsual(d.readings, d.intervals, 6);
       const vals = keep.filter((x) => x.ok).map((x) => x.v), p95 = Math.max(1, WM.percentile(vals, 0.95) || 1), mn = Math.min(...vals, p95);
       const first = keep.length ? new Date(keep[0].a) : new Date(), lead = (first.getDay() + 6) % 7;
       let html = '', cells = Array(lead).fill(null).concat(keep);
@@ -545,6 +563,7 @@
         for (let w = 0; w < weeks; w++) {
           const c = cells[w * 7 + r];
           if (!c) { html += '<div class="c void"></div>'; continue; }
+          if (c.a === todayA) { const p0 = 12 + 88 * Math.min(1, Math.max(0, (c.v - mn) / Math.max(1e-9, p95 - mn))); html += `<div class="c here" data-tip="${esc(fmtDay(c.a) + ' : ' + vol(c.v) + ' jusqu\'à ' + fmtHm(lastT) + ' — ' + trendSentence(tvc, vol))}" style="background:color-mix(in srgb, ${color} ${p0.toFixed(0)}%, var(--surface-1))">${trendTag(tvc, true)}</div>`; continue; }
           if (!c.ok) { html += `<div class="c empty" data-tip="${esc(fmtDay(c.a) + ' : non mesuré')}"></div>`; continue; }
           const pct = 12 + 88 * Math.min(1, Math.max(0, (c.v - mn) / Math.max(1e-9, p95 - mn)));
           html += `<div class="c" data-tip="${esc(fmtDay(c.a) + ' : ' + vol(c.v))}" style="background:color-mix(in srgb, ${color} ${pct.toFixed(0)}%, var(--surface-1))"></div>`;
@@ -552,22 +571,27 @@
       }
       $('#cy').style.gridTemplateColumns = `34px repeat(${weeks}, 1fr)`;
       $('#cy').innerHTML = months + html;
+      $('#cy-note').innerHTML = tvc ? `<strong>Aujourd'hui</strong> (case marquée) : ${vol(tvc.value)} jusqu'à ${fmtHm(lastT)}, ${trendSentence(tvc, vol)} à la même heure ces ${fmtDay(lastT).split(' ')[0]}s.` : '';
       $('#cy-scale').innerHTML = `${vol(mn)} <span class="bar" style="background:linear-gradient(90deg,color-mix(in srgb,${color} 12%,var(--surface-1)),${color})"></span> ${vol(p95)} par jour (le plus fort 5 % est saturé)`;
     }
 
     // 2. débit minimal par heure et jour de la semaine
     {
       const grid = WM.weeklyMinFlow(d.intervals, lastT, 4, off), flat = grid.flat().filter((x) => x != null);
+      const lastIv = d.intervals[d.intervals.length - 1], lm = lastIv ? new Date((lastIv.t0 + lastIv.t1) / 2 - off * 60e3) : null, lr = lm ? (lm.getDay() + 6) % 7 : -1, lc = lm ? Math.floor(lm.getHours() / 2) : -1, lf = lastIv && lastIv.t1 - lastIv.t0 >= 30 * 60e3 && !lastIv.reset ? lastIv.d / ((lastIv.t1 - lastIv.t0) / 3600e3) : null;
       const mx = Math.max(1, WM.percentile(flat, 0.98) || 1), days = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
       const night = grid.flatMap((row) => row.slice(0, 3)).filter((x) => x != null);
       let html = '<div></div>' + slotLbl.map((l, i) => `<div class="h">${i % 2 === 0 ? l : ''}</div>`).join('');
       grid.forEach((row, r) => { html += `<div class="d">${days[r]}</div>`; row.forEach((f, c) => {
-        if (f == null) { html += '<div class="c empty"></div>'; return; }
+        const here = r === lr && c === lc;
+        if (f == null) { html += `<div class="c empty${here ? ' here' : ''}"></div>`; return; }
         const pct = 8 + 92 * Math.min(1, f / mx);
-        html += `<div class="c" data-tip="${esc(`${days[r]} ${slotLbl[c]} : débit minimal ${f < 10 ? f.toFixed(1).replace('.', ',') : Math.round(f)} L/h`)}" style="background:color-mix(in srgb, var(--red) ${pct.toFixed(0)}%, var(--surface-1))"></div>`; }); });
+        html += `<div class="c${here ? ' here' : ''}" data-tip="${esc(`${days[r]} ${slotLbl[c]} : débit minimal ${f < 10 ? f.toFixed(1).replace('.', ',') : Math.round(f)} L/h`)}" style="background:color-mix(in srgb, var(--red) ${pct.toFixed(0)}%, var(--surface-1))">${here ? `<span class="nt" style="color:${lf != null && lf > f * 1.5 + 5 ? '#dc143c' : lf != null && lf < f * 0.7 ? '#22c55e' : '#fff'}"><b>${lf != null && lf > f * 1.5 + 5 ? '▲' : lf != null && lf < f * 0.7 ? '▼' : '='}</b></span>` : ''}</div>`; }); });
       $('#lk').innerHTML = html;
       $('#lk-scale').innerHTML = `0 <span class="bar" style="background:linear-gradient(90deg,var(--surface-1),var(--red))"></span> ${Math.round(mx)} L/h`;
       const nm = night.length ? Math.min(...night) : null;
+      const fmtF = (x) => (x < 10 ? x.toFixed(1).replace('.', ',') : Math.round(x)) + ' L/h';
+      $('#lk-here').innerHTML = lf != null && grid[lr] && grid[lr][lc] != null ? `<strong>Dernière tranche mesurée</strong> (case marquée) : ${fmtF(lf)}, ${lf > grid[lr][lc] * 1.5 + 5 ? 'au-dessus' : lf < grid[lr][lc] * 0.7 ? 'au-dessous' : 'dans la moyenne'} du plus bas observé à cette heure ces 4 dernières semaines (${fmtF(grid[lr][lc])}).` : '';
       $('#lk-hint').textContent = `Le plus petit débit mesuré dans chaque tranche de 2 h sur les 4 dernières semaines. Une bande colorée la nuit (colonnes ${slotLbl[0]} à ${slotLbl[3]}), quand plus personne ne consomme, signale une fuite.${nm != null ? ` Le débit le plus bas observé la nuit est de ${nm < 10 ? nm.toFixed(1).replace('.', ',') : Math.round(nm)} L/h.` : ''}`;
     }
 
