@@ -609,6 +609,28 @@
     return { groups };
   }
 
+  /**
+   * Grille « mois × jour de la semaine » : consommation moyenne d'une journée selon le mois de l'année (ligne, janvier = 0) et le jour de la
+   * semaine (colonne, lundi = 0). Seuls les jours complets et mesurés comptent (jamais estimés à partir de relevés manuels espacés de plus de 6 h) ;
+   * un mois en cours ou incomplet compte avec les jours déjà mesurés. Retourne grid[12][7] = { n, avg } et le nombre de jours.
+   */
+  function monthWeekdayGrid(readings, intervals) {
+    const grid = Array.from({ length: 12 }, () => Array.from({ length: 7 }, () => ({ n: 0, avg: 0 })));
+    if (readings.length < 2) return { grid, days: 0 };
+    const first = readings[0].t, last = readings[readings.length - 1].t, edges = [];
+    for (let e = startOfDay(first); e <= last + DAY; e = addDays(e, 1)) edges.push(e);
+    const vols = bucketize(intervals, edges), bad = new Array(vols.length).fill(false);
+    for (const iv of intervals) { if (iv.t1 - iv.t0 <= 6 * H && !iv.reset) continue; for (let i = 0; i < edges.length - 1; i++) if (edges[i + 1] > iv.t0 && edges[i] < iv.t1) bad[i] = true; }
+    let days = 0;
+    for (let i = Math.max(0, edges.findIndex((e) => e >= first - 3 * H)); i < vols.length; i++) {
+      if (edges[i + 1] > last + 3 * H || bad[i]) continue;
+      const d = new Date(edges[i]), c = grid[d.getMonth()][(d.getDay() + 6) % 7];
+      c.avg += vols[i]; c.n++; days++;
+    }
+    for (const r of grid) for (const c of r) if (c.n) c.avg /= c.n;
+    return { grid, days };
+  }
+
   /* ---------- Formats (fr-FR) ---------- */
 
   const nf = (digits) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: 0 });
@@ -665,7 +687,7 @@
     DEFAULT_CFG, mergeCfg, evaluateMeter, adaptiveAssess, peopleAt, dayKey,
     H, DAY, toReadings, toIntervals, bucketize, estimatedShare, total,
     startOfDay, addDays, startOfMonth, addMonths, startOfYear, addYears, startOfWeek,
-    edgesBack, edgesHours, edgesCalendar, edgesRolling, nextExpected, trendVsUsual, summarize, evaluateAlerts, weeklyProfile, heatOffset, calendarProfiles, groupedProfile, median,
+    edgesBack, edgesHours, edgesCalendar, edgesRolling, nextExpected, trendVsUsual, summarize, evaluateAlerts, weeklyProfile, heatOffset, calendarProfiles, groupedProfile, monthWeekdayGrid, median,
     fmtVolume, fmtDuration, fmtTime, pct,
   };
 });

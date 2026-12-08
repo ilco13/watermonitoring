@@ -368,3 +368,14 @@ main { padding-bottom: calc(4rem + env(safe-area-inset-bottom)); }
 .colombine { bottom: calc(5.2rem + env(safe-area-inset-bottom)); }
 @media (max-width: 1239px) { .top { min-height: calc(4rem + env(safe-area-inset-top)); } }
 body { -webkit-tap-highlight-color: transparent; }
+
+/* Grille mois × jour de la semaine */
+.mwgrid { display: grid; grid-template-columns: 44px repeat(7, 1fr); gap: 2px; margin-top: .5rem; font-size: .75rem; }
+.mwgrid .h { color: var(--text-muted); text-align: center; padding-bottom: 2px; }
+.mwgrid .d { color: var(--text-secondary); align-self: center; }
+.mwgrid .c { height: 30px; border-radius: 3px; display: grid; place-items: center; position: relative; }
+.mwgrid .c.empty { background: color-mix(in srgb, var(--text-muted) 8%, var(--surface-1)); }
+.mwgrid .c.now { outline: 3px solid var(--text-primary); outline-offset: 1px; z-index: 1; }
+.mwgrid .c:hover { outline: 2px solid var(--text-primary); outline-offset: 1px; }
+.mwv { font-weight: 600; font-size: .72rem; white-space: nowrap; }
+@media (max-width: 700px) { .mwgrid { grid-template-columns: 34px repeat(7, 1fr); font-size: .65rem; } .mwv { font-size: .6rem; } .mwgrid .c { height: 26px; } }

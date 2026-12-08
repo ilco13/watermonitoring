@@ -429,6 +429,36 @@
     $('#heat-trend').innerHTML = txt;
   }
 
+  /* ---------- Grille mois × jour de la semaine ---------- */
+
+  function renderMw() {
+    const m = cfg.meters[state.heatMeter];
+    $('#mw-seg').innerHTML = cfg.meters.map((x, i) => `<button type="button" data-heat="${i}" aria-pressed="${i === state.heatMeter}">${esc(x.name)}</button>`).join('');
+    const d = state.data[m.id], el = $('#mw');
+    if (!d || !d.readings.length) { el.innerHTML = ''; $('#mw-note').textContent = ''; $('#mw-scale').innerHTML = ''; return; }
+    const { grid, days } = WM.monthWeekdayGrid(d.readings, d.intervals);
+    const dayShort = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'], dayLong = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+    const monthShort = ['Janv', 'Févr', 'Mars', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sept', 'Oct', 'Nov', 'Déc'], monthLong = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+    const vals = grid.flat().filter((c) => c.n).map((c) => c.avg), max = Math.max(1, ...vals), min = Math.min(...vals);
+    let best = null; grid.forEach((r, i) => r.forEach((c, j) => { if (c.n && (!best || c.avg > best.c.avg)) best = { i, j, c }; }));
+    let html = '<div></div>' + dayShort.map((x) => `<div class="h">${x}</div>`).join('');
+    grid.forEach((row, i) => {
+      if (!row.some((c) => c.n)) return;                                   // mois sans aucune journée mesurée : on ne l'affiche pas
+      html += `<div class="d">${monthShort[i]}</div>`;
+      row.forEach((c, j) => {
+        const isMax = best && best.i === i && best.j === j;
+        if (!c.n) { html += '<div class="c empty" role="presentation"></div>'; return; }
+        const pct = 10 + 90 * ((c.avg - min) / Math.max(1e-9, max - min || 1));
+        const bg = `color-mix(in srgb, ${colorVar(m)} ${pct.toFixed(0)}%, var(--surface-1))`;
+        const lbl = `${dayLong[j]} de ${monthLong[i]} : ${WM.fmtVolume(c.avg)} en moyenne (${c.n} jour${c.n > 1 ? 's' : ''} mesuré${c.n > 1 ? 's' : ''})`;
+        html += `<div class="c${isMax ? ' now' : ''}" data-tip="${esc(lbl)}" style="background:${bg}" role="presentation"><span class="mwv" style="color:${pct > 62 ? '#fff' : 'var(--text-primary)'}">${esc(WM.fmtVolume(c.avg))}</span></div>`;
+      });
+    });
+    el.innerHTML = html;
+    $('#mw-scale').innerHTML = `${esc(WM.fmtVolume(min))} <span class="bar" style="background:linear-gradient(90deg,color-mix(in srgb,${colorVar(m)} 10%,var(--surface-1)),${colorVar(m)})"></span> ${esc(WM.fmtVolume(max))} par jour`;
+    $('#mw-note').innerHTML = best ? `Sur ${days} jours mesurés : on consomme le plus le <strong>${dayLong[best.j]}</strong> du mois de <strong>${monthLong[best.i]}</strong> (${WM.fmtVolume(best.c.avg)} par jour en moyenne, sur ${best.c.n} jour${best.c.n > 1 ? 's' : ''}). Case entourée = le plus fort.` : 'Pas encore de journée complète mesurée.';
+  }
+
   /* ---------- Profils sur la semaine, le mois, l'année ---------- */
 
   let calChart = null;
@@ -483,7 +513,7 @@
       <ul>
         <li><strong>Synthèse</strong> : les alertes en cours, puis pour chaque compteur la consommation d'aujourd'hui, d'hier, de la semaine, du mois et de l'année. « Calendaire » compte depuis le début du jour, de la semaine (lundi), du mois, de l'année ; « Glissant » compte les dernières 24 h, 7 jours, 30 jours, 12 mois.</li>
         <li><strong>Graphiques</strong> : la consommation par heure, jour, semaine, mois ou année, et l'index du compteur. Le signe « ≈ » ou une teinte plus claire signale une période seulement estimée, faute de relevés assez rapprochés.</li>
-        <li><strong>Profil horaire</strong> (et en dessous « Quand consomme-t-on le plus ? » : moyenne par jour de la semaine, par jour du mois et par mois de l'année) : la consommation moyenne de chaque tranche de 2 h, par jour de semaine (4 dernières semaines). La case entourée est celle de la <strong>dernière mesure</strong> ; son texte passe du vert (consommation plus faible que d'habitude, ▼) au blanc (pareil, =) puis au rouge cramoisi (plus forte, ▲, saturé à +200 %). Selon le compteur : pour l'eau potable une fuite se voit en cases colorées la nuit ; pour l'arrosage (qui ne coule que la nuit) c'est une case colorée en journée qui est suspecte.</li>
+        <li><strong>Profils</strong> (profil horaire, puis « Quel jour de quel mois ? » : grille mois × jour de la semaine, puis en dessous « Quand consomme-t-on le plus ? » : moyenne par jour de la semaine, par jour du mois et par mois de l'année) : la consommation moyenne de chaque tranche de 2 h, par jour de semaine (4 dernières semaines). La case entourée est celle de la <strong>dernière mesure</strong> ; son texte passe du vert (consommation plus faible que d'habitude, ▼) au blanc (pareil, =) puis au rouge cramoisi (plus forte, ▲, saturé à +200 %). Selon le compteur : pour l'eau potable une fuite se voit en cases colorées la nuit ; pour l'arrosage (qui ne coule que la nuit) c'est une case colorée en journée qui est suspecte.</li>
       </ul>
       <h3>D'où viennent les chiffres</h3>
       <p>Le compteur envoie son index toutes les 2 heures environ ; la consommation d'une période est calculée à partir de ces index, répartis au prorata du temps. Le prochain relevé attendu est indiqué en haut de page. Le bouton ↻ recharge les données.</p>
@@ -1054,7 +1084,7 @@
     if (state.loadedAt) renderView();
   }
   // seule la vue affichée est dessinée : un graphique dans une zone masquée n'aurait pas de taille
-  function renderView() { if (state.view === 'graphiques') renderChart(); else if (state.view === 'profil') { renderHeat(); renderCal(); } }
+  function renderView() { if (state.view === 'graphiques') renderChart(); else if (state.view === 'profil') { renderHeat(); renderMw(); renderCal(); } }
 
   function renderAll() {
     renderBanner(); renderStatus(); renderAlerts(); renderCards(); renderView();
@@ -1098,7 +1128,7 @@
       else if (t.dataset.synth) { state.synthMode = t.dataset.synth; renderCards(); }
       else if (t.dataset.meter) { state.hidden.has(t.dataset.meter) ? state.hidden.delete(t.dataset.meter) : state.hidden.add(t.dataset.meter); renderChart(); }
       else if (t.dataset.stack != null) { state.stacked = t.dataset.stack === '1'; renderChart(); }
-      else if (t.dataset.heat != null) { state.heatMeter = Number(t.dataset.heat); renderHeat(); }
+      else if (t.dataset.heat != null) { state.heatMeter = Number(t.dataset.heat); renderHeat(); renderMw(); }
     });
     $('#as-table').onchange = (e) => { state.asTable = e.target.checked; renderChart(); };
     setupTip();

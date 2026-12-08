@@ -28,7 +28,7 @@
     <a href="{{ASL_URL}}/" title="Retour à l'ASL" aria-label="Retour à l'ASL" data-sync-theme>← ASL</a>
     <a data-view-link="synthese" href="#synthese">Synthèse</a>
     <a data-view-link="graphiques" href="#graphiques">Graphiques</a>
-    <a data-view-link="profil" href="#profil">Profil horaire</a>
+    <a data-view-link="profil" href="#profil">Profils</a>
   </nav>
   <div class="top-actions">
     <div class="top-tools">
@@ -127,6 +127,19 @@
     <div id="heat-trend" class="heat-trend" aria-live="polite"></div>
     <div id="heat" class="heat" role="img" aria-label="Profil horaire moyen par jour de la semaine"></div>
     <div class="scale" id="heat-scale"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-mw">
+    <div class="panel-head">
+      <div>
+        <h2 id="h-mw">Quel jour de quel mois ?</h2>
+        <div class="small muted">Consommation moyenne d'une journée, selon le mois (lignes) et le jour de la semaine (colonnes). Les cases vides n'ont pas encore de journée mesurée.</div>
+      </div>
+      <div class="seg" id="mw-seg" aria-label="Compteur"></div>
+    </div>
+    <div id="mw-note" class="heat-trend" aria-live="polite"></div>
+    <div id="mw" class="mwgrid" role="img" aria-label="Consommation moyenne par mois et par jour de la semaine"></div>
+    <div class="scale" id="mw-scale"></div>
   </section>
 
   <section class="panel" aria-labelledby="h-cal">

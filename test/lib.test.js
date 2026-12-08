@@ -482,3 +482,13 @@ test('profil à la demande : x = jour de la semaine / heure / jour du mois / moi
   const perDay = G({ x: 'month', y: 'mean', unit: 'day' });
   assert.ok(Math.abs(perDay[5].value - perDay[6].value) < 40, 'par jour : juin et juillet comparables');
 });
+
+test('grille mois × jour de la semaine : moyenne d\'une journée, jours complets seulement', () => {
+  const start = at(2026, 6, 1), r = []; let v = 0;
+  for (let t = start - 2 * H; t <= start + 70 * DAYMS; t += 2 * H) { const d = new Date(t - H); v += d.getDay() === 6 ? 40 : 20; r.push({ t, v }); }   // samedi 480 L, autres 240 L ; du 1er juin au 10 août
+  const { grid, days } = WM.monthWeekdayGrid(r, WM.toIntervals(r));
+  assert.ok(days >= 68);
+  for (const m of [5, 6]) grid[m].forEach((c, j) => assert.ok(c.n >= 4 && Math.abs(c.avg - (j === 5 ? 480 : 240)) < 15, `mois ${m} jour ${j} : ${c.avg}`));
+  assert.ok(grid[7][0].n >= 1 && grid[7][0].n <= 2, 'août entamé : jours déjà mesurés');
+  assert.ok(grid[0].every((c) => c.n === 0), 'janvier : aucune mesure');
+});
